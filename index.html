@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Avion 3D</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: Inter, system-ui, sans-serif;
+      background: radial-gradient(circle at top, #87bfff 0%, #1a3d6d 45%, #08111f 100%);
+    }
+
+    canvas {
+      display: block;
+    }
+
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      z-index: 10;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(8, 12, 20, 0.55);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #eaf4ff;
+      max-width: 320px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    }
+
+    .hud h1 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .hud p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: #d2e7ff;
+    }
+
+    .badge {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      color: #06111f;
+      background: linear-gradient(135deg, #8fe3ff, #c6ffde);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <h1>Avion 3D WebGL</h1>
+    <p>Glisse pour faire tourner la caméra, zoome avec la molette. L’hélice est animée automatiquement.</p>
+    <div class="badge">Three.js + WebGL</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+    import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x9dd4ff, 30, 120);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 250);
+    camera.position.set(9, 5, 12);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.4, 0);
+    controls.minDistance = 6;
+    controls.maxDistance = 30;
+    controls.maxPolarAngle = Math.PI * 0.48;
+
+    const hemiLight = new THREE.HemisphereLight(0xdff3ff, 0x5b6b7c, 1.8);
+    scene.add(hemiLight);
+
+    const sun = new THREE.DirectionalLight(0xffffff, 2.6);
+    sun.position.set(10, 14, 8);
+    sun.castShadow = true;
+    sun.shadow.mapSize.width = 2048;
+    sun.shadow.mapSize.height = 2048;
+    sun.shadow.camera.near = 0.5;
+    sun.shadow.camera.far = 60;
+    sun.shadow.camera.left = -20;
+    sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20;
+    sun.shadow.camera.bottom = -20;
+    scene.add(sun);
+
+    const ambient = new THREE.AmbientLight(0xffffff, 0.3);
+    scene.add(ambient);
+
+    const sky = new THREE.Mesh(
+      new THREE.SphereGeometry(140, 32, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xaedcff,
+        side: THREE.BackSide
+      })
+    );
+    scene.add(sky);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(70, 120),
+      new THREE.MeshStandardMaterial({
+        color: 0x4f8c52,
+        roughness: 0.95,
+        metalness: 0.02
+      })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const runway = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 6),
+      new THREE.MeshStandardMaterial({ color: 0x2d3138, roughness: 0.88 })
+    );
+    runway.rotation.x = -Math.PI / 2;
+    runway.position.y = 0.01;
+    runway.receiveShadow = true;
+    scene.add(runway);
+
+    const stripeMaterial = new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.7 });
+    for (let i = -16; i <= 16; i += 4) {
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.35), stripeMaterial);
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(i, 0.02, 0);
+      scene.add(stripe);
+    }
+
+    function createAirplane() {
+      const plane = new THREE.Group();
+
+      const red = new THREE.MeshStandardMaterial({ color: 0xd62d2d, roughness: 0.55, metalness: 0.25 });
+      const white = new THREE.MeshStandardMaterial({ color: 0xf3f7fb, roughness: 0.45, metalness: 0.18 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.6, metalness: 0.35 });
+      const glass = new THREE.MeshPhysicalMaterial({
+        color: 0x7ec8ff,
+        roughness: 0.08,
+        metalness: 0.05,
+        transmission: 0.35,
+        transparent: true,
+        opacity: 0.85
+      });
+
+      const fuselage = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.62, 0.82, 6.8, 24, 1),
+        red
+      );
+      fuselage.rotation.z = Math.PI / 2;
+      fuselage.castShadow = true;
+      plane.add(fuselage);
+
+      const nose = new THREE.Mesh(
+        new THREE.ConeGeometry(0.62, 1.45, 24),
+        white
+      );
+      nose.rotation.z = -Math.PI / 2;
+      nose.position.x = 4.1;
+      nose.castShadow = true;
+      plane.add(nose);
+
+      const tailCone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.82, 1.3, 24),
+        red
+      );
+      tailCone.rotation.z = Math.PI / 2;
+      tailCone.position.x = -4.0;
+      tailCone.castShadow = true;
+      plane.add(tailCone);
+
+      const cockpit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.56, 24, 16),
+        glass
+      );
+      cockpit.scale.set(1.25, 0.78, 0.95);
+      cockpit.position.set(1.25, 0.55, 0);
+      cockpit.castShadow = true;
+      plane.add(cockpit);
+
+      const wingGeometry = new THREE.BoxGeometry(3.8, 0.14, 1.15);
+      const wingLeft = new THREE.Mesh(wingGeometry, white);
+      wingLeft.position.set(0.25, 0, -1.65);
+      wingLeft.rotation.y = -0.08;
+      wingLeft.castShadow = true;
+      plane.add(wingLeft);
+
+      const wingRight = wingLeft.clone();
+      wingRight.position.z = 1.65;
+      wingRight.rotation.y = 0.08;
+      plane.add(wingRight);
+
+      const wingCenter = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.18, 3.4),
+        red
+      );
+      wingCenter.castShadow = true;
+      plane.add(wingCenter);
+
+      const rearWing = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.1, 2.4),
+        white
+      );
+      rearWing.position.set(-3.05, 0.45, 0);
+      rearWing.castShadow = true;
+      plane.add(rearWing);
+
+      const tailFin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.0, 1.35, 0.12),
+        red
+      );
+      tailFin.position.set(-3.28, 1.0, 0);
+      tailFin.castShadow = true;
+      plane.add(tailFin);
+
+      const engine = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.42, 0.75, 20),
+        dark
+      );
+      engine.rotation.z = Math.PI / 2;
+      engine.position.x = 4.48;
+      engine.castShadow = true;
+      plane.add(engine);
+
+      const propellerGroup = new THREE.Group();
+      propellerGroup.position.x = 4.95;
+
+      const hub = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xf3f3f3, metalness: 0.7, roughness: 0.25 })
+      );
+      hub.castShadow = true;
+      propellerGroup.add(hub);
+
+      const bladeGeometry = new THREE.BoxGeometry(0.08, 1.6, 0.22);
+      const bladeMaterial = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4, metalness: 0.6 });
+
+      const bladeA = new THREE.Mesh(bladeGeometry, bladeMaterial);
+      bladeA.castShadow = true;
+      propellerGroup.add(bladeA);
+
+      const bladeB = bladeA.clone();
+      bladeB.rotation.x = Math.PI / 2;
+      propellerGroup.add(bladeB);
+
+      plane.add(propellerGroup);
+
+      function makeWheel(x, y, z) {
+        const wheel = new THREE.Group();
+
+        const tire = new THREE.Mesh(
+          new THREE.TorusGeometry(0.18, 0.08, 12, 24),
+          new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 })
+        );
+        tire.rotation.y = Math.PI / 2;
+        tire.castShadow = true;
+        wheel.add(tire);
+
+        const strut = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.03, 0.55, 10),
+          new THREE.MeshStandardMaterial({ color: 0xdadada, metalness: 0.7, roughness: 0.3 })
+        );
+        strut.position.y = 0.28;
+        strut.rotation.z = 0.18;
+        strut.castShadow = true;
+        wheel.add(strut);
+
+        wheel.position.set(x, y, z);
+        return wheel;
+      }
+
+      plane.add(makeWheel(1.0, -0.78, -0.8));
+      plane.add(makeWheel(1.0, -0.78, 0.8));
+      plane.add(makeWheel(-2.8, -0.7, 0));
+
+      plane.position.y = 1.2;
+      plane.rotation.z = 0.03;
+      plane.userData.propeller = propellerGroup;
+      return plane;
+    }
+
+    const airplane = createAirplane();
+    scene.add(airplane);
+
+    const shadowBlob = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 40),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.15 })
+    );
+    shadowBlob.rotation.x = -Math.PI / 2;
+    shadowBlob.position.set(0, 0.03, 0);
+    scene.add(shadowBlob);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      airplane.position.y = 1.2 + Math.sin(t * 1.5) * 0.08;
+      airplane.rotation.z = Math.sin(t * 1.2) * 0.03;
+      airplane.rotation.x = Math.sin(t * 0.9) * 0.04;
+      airplane.userData.propeller.rotation.x += 0.65;
+
+      shadowBlob.scale.setScalar(1 + Math.sin(t * 1.5) * 0.02);
+      shadowBlob.material.opacity = 0.12 - Math.sin(t * 1.5) * 0.01;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+  </script>
+</body>
+</html>
